@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workout Tracker</title>
+<meta name="claude:search" content="A dark, mobile-friendly workout log that turns a routine typed in plain English into trackable sets. It has a pinned rest timer, weighted and timed-hold sets, saved templates and history. It works as a gym or calisthenics tracker.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14171c;--card:#1e232b;--line:#39414e;--ink:#f7f7f2;--mute:#a9b2bf;--blue:#63ccff;--done:#ffc247;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px 12px 210px}
+h1,h2,.clock{font-family:'Barlow Condensed',Impact,sans-serif;margin:0}
+button,input,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:46px;padding:8px 10px;min-width:0}
+button{cursor:pointer;font-weight:600;background:#2a313c}
+.go{background:var(--blue);color:#06141d;border-color:var(--blue)}
+input,textarea{width:100%}
+:focus-visible{outline:3px solid var(--blue)}
+.row{display:flex;gap:8px;margin:8px 0;align-items:center;flex-wrap:wrap}
+.row>.grow{flex:1}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:14px 0}
+.name{font:700 24px 'Barlow Condensed',Impact,sans-serif}
+.set{display:grid;grid-template-columns:28px 1fr 1fr 58px;gap:8px;margin:6px 0;align-items:center;text-align:center}
+.set input{text-align:center;font-size:20px}
+.set.done input{border-color:var(--done);color:var(--done)}
+.set.done button{background:var(--done);color:#1c1300}
+small,.mute{color:var(--mute)}
+[aria-selected=true]{border-color:var(--blue);color:var(--blue)}
+#timer{position:fixed;left:0;right:0;bottom:0;background:#090b0e;border-top:3px solid var(--blue);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+#timer>div{max-width:620px;margin:auto}
+#timer .row{flex-wrap:nowrap;margin:4px 0;gap:6px}
+#timer button{flex:1;padding:4px}
+.clock{font-size:52px;line-height:1;min-width:108px}
+#timer.over{animation:flash .5s 8 alternate}
+@keyframes flash{to{background:#8a5a00}}
+@media(prefers-reduced-motion:reduce){#timer.over{animation:none;background:#8a5a00}}
+#tour{position:fixed;inset:0;z-index:20;background:#000c;display:grid;place-items:center;padding:16px;overflow:auto}
+#tour[hidden]{display:none}
+#tour .card{max-width:420px;width:100%}
+#tour label{display:block;margin:8px 0}
+#tour select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:46px;padding:8px}
+body.xmas{--bg:#0f1b14;--card:#1b2c22;--line:#3f5a49;--blue:#ff7a7a;--done:#ffd45c}
+body.xmas h1{color:var(--done)}
+body.xmas h1::before{content:'🎄 '}
+body.xmas #timer{background:#07110b;border-top:3px solid;border-image:repeating-linear-gradient(135deg,#e63946 0 10px,#f7f7f2 10px 20px) 3}
+.lights,.xm{display:none}
+body.xmas .lights{display:flex;justify-content:space-between;padding:0 6px;border-top:2px solid var(--line);margin-bottom:10px}
+body.xmas .xm{display:block;text-align:center}
+.lights i{width:9px;height:14px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:0 0 8px var(--c);animation:tw 1.4s infinite alternate}
+.lights i:nth-child(4n+1){--c:#ff5a5f}.lights i:nth-child(4n+2){--c:#ffd45c}.lights i:nth-child(4n+3){--c:#4ade80}.lights i:nth-child(4n+4){--c:#63ccff}
+.lights i:nth-child(odd){animation-delay:.7s}
+@keyframes tw{from{opacity:.45}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.lights i{animation:none}}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;display:none}
+body.xmas #snow{display:block}
+</style>
+</head>
+<body>
+<main>
+<div class="lights" aria-hidden="true"></div>
+<div class="row"><h1 class="grow">Workout log</h1><button id="xmasBtn" data-a="xmas"></button><button data-a="help">How to use</button><button id="unit" data-a="unit"></button></div>
+<nav class="row" id="nav"></nav>
+<p id="msg" role="status" class="mute"></p>
+<div id="view"></div>
+<p class="xm mute">🎁 Happy holidays. Lift well and rest well.</p>
+</main>
+<div id="timer"><div>
+<div class="row"><span class="clock" id="clock"></span><button data-a="adj" data-v="-15">−15s</button><button data-a="adj" data-v="15">+15s</button><button data-a="pause" id="pause"></button><button data-a="reset">Reset</button></div>
+<div class="row" id="presets"></div>
+</div></div>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden><div class="card"><small id="tourCount"></small><h2 id="tourTitle"></h2><p id="tourText"></p><div id="names"><label>Your name<input data-f="user" id="userName" maxlength="30" autocomplete="given-name"></label><label>Your coach’s name<input data-f="coach" id="coachName" maxlength="30" placeholder="Coach"></label></div><div id="prefs" hidden></div><div class="row"><button data-a="tourClose">Skip</button><button data-a="tourBack" id="tourBack">Back</button><button class="go grow" data-a="tourNext" id="tourNext"></button></div></div></div>
+<script>
+const KEY='caiden-workouts';
+let S={unit:'lbs',rest:90,active:null,templates:[],history:[],notes:{},draft:'',tab:'log',sw:{ms:0,from:0},cd:{min:1,sec:0,left:0,end:0},t:{left:90,end:0}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('Couldn’t save on this device. Your changes will be lost on refresh.')}};
+const say=m=>$('msg').textContent=m;
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const key=n=>n.trim().toLowerCase();
+const conv=(w,from,to)=>w===''||from===to?w:Math.round(w*(from==='lbs'?0.45359237:2.20462262)*10)/10;
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const newSet=(t='',w='')=>({w:'',hint:w,r:'',t,done:false});
+
+function parse(text){
+  let name='Workout';
+  const head=text.match(/^\s*([^:\n,;\d][^:\n,;]*):(?=\s*(?:\n|[-*•]|\d+[.)]\s|[a-z]|\d+\s*[x×]\s*\d*\s*[a-z]{3}))/i);
+  if(head){name=head[1].trim();text=text.slice(head[0].length)}
+  const ex=text.split(/[\n,;]+/).map(line=>{
+    line=line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'').trim();
+    if(!line)return;
+    let sets=3,reps='',hold=false,w='';
+    const at=line.match(/(?:@|\bat\b)\s*\+?(\d+(?:\.\d+)?)\s*(lbs?|kgs?)?/i);
+    if(at){w=conv(+at[1],at[2]?(/k/i.test(at[2])?'kg':'lbs'):S.unit,S.unit);line=line.replace(at[0],'')}
+    const m=line.match(/(\d+)\s*(?:[x×]|sets?\s*(?:of|x)?)\s*(\d+(?:\s*[-–]\s*\d+)?|max|amrap|failure)\s*(seconds?\b|secs?\b|s\b|minutes?\b|mins?\b|reps?\b)?(?:\s*holds?\b)?/i);
+    if(m){
+      sets=Math.min(+m[1],20);reps=m[2];
+      const u=(m[3]||'').toLowerCase();
+      hold=/^(s|m)/.test(u);
+      if(u.startsWith('m'))reps=String(parseInt(reps)*60);
+      line=line.replace(m[0],'');
+    }
+    const n=line.replace(/\s+/g,' ').replace(/^[\s:–-]+|[\s:–-]+$/g,'');
+    if(n)return{n,hold,sets:Array.from({length:sets||1},()=>newSet(reps,w))};
+  }).filter(Boolean);
+  return{name,ex,start:0,unit:S.unit};
+}
+
+function best(n){
+  let b;
+  S.history.forEach(h=>h.ex.filter(e=>key(e.n)===key(n)).forEach(e=>e.sets.forEach(s=>{
+    const c={w:+conv(s.w,h.unit,S.unit)||0,r:+s.r||0,hold:e.hold};
+    if(!b||c.w>b.w||(c.w===b.w&&c.r>b.r))b=c;
+  })));
+  return b;
+}
+
+function render(){
+  const on=S.xmas!==false;
+  document.body.classList.toggle('xmas',on);
+  keepAwake();
+  $('xmasBtn').textContent=on?'🎄 Festive: on':'Festive: off';$('xmasBtn').setAttribute('aria-pressed',on);
+  const a=S.active,tab=S.tab;
+  $('unit').textContent='Units: '+S.unit;
+  $('nav').innerHTML=[['log','Workout'],['chat',coach()],['clock','Stopwatch & timer'],['templates','Templates'],['history','History']].map(([k,l])=>`<button class="grow" data-a="tab" data-v="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('');
+  let h='';
+  if(tab==='log'){
+    h=`<div class="card"><h2>Quick add</h2><textarea id="draft" rows="4" data-f="draft" aria-label="Routine text" placeholder="Push Day: Bench Press 3x10, Overhead Press 3x8 @ 95, Tricep Pushdowns 3x12">${esc(S.draft)}</textarea>
+    <div class="row"><button class="go grow" data-a="ai" ${thinking?'disabled':''}>${thinking?'Building your workout…':'Build with AI'}</button><button data-a="load">Load as typed</button><button data-a="addEx">Add exercise</button></div></div>`;
+    if(a){
+      h+=`<input class="name" data-f="wname" value="${esc(a.name)}" aria-label="Workout name">`;
+      if(a.est)h+=`<p>Estimated time: about ${esc(a.est)} minutes <small>(AI estimate, including a warm-up)</small></p>`;
+      h+=a.ex.map((e,i)=>{
+        const b=best(e.n);
+        return `<section class="card">
+        <div class="row"><input class="name grow" data-f="n" data-i="${i}" value="${esc(e.n)}" placeholder="Exercise name" aria-label="Exercise name"><button data-a="delEx" data-i="${i}">Delete</button></div>
+        <small>${b?`Previous best: ${b.w?b.w+' '+S.unit+' × ':''}${b.r}${b.hold?'s':' reps'}`:'No previous best yet'}</small>
+        <div class="row"><input class="grow" data-f="note" data-i="${i}" value="${esc(S.notes[key(e.n)])}" placeholder="Notes (form cues, last weight)" aria-label="Notes"></div>
+        <div class="row"><small>Target</small><input class="grow" data-f="target" data-i="${i}" value="${esc(e.sets[0]?.t)}" aria-label="Target"><button data-a="hold" data-i="${i}">${e.hold?'Seconds':'Reps'}</button></div>
+        ${e.tip?`<small>${esc(e.tip)}</small>`:''}
+        <div class="row"><small>Rest (seconds)</small><input class="grow" type="number" inputmode="numeric" min="0" data-f="rest" data-i="${i}" value="${esc(e.rest)}" placeholder="${S.rest}" aria-label="Rest in seconds"></div>
+        <div class="set"><small>Set</small><small>${e.hold?'Added ':''}${S.unit}</small><small>${e.hold?'Seconds held':'Reps done'}</small><small>Done</small></div>
+        ${e.sets.map((s,j)=>`<div class="set ${s.done?'done':''}"><b>${j+1}</b>${['w','r'].map(f=>`<input type="number" inputmode="decimal" min="0" data-f="${f}" data-i="${i}" data-j="${j}" value="${esc(s[f])}" placeholder="${esc(f==='w'?s.hint:s.t)}" aria-label="${f==='w'?'Weight':'Completed'}, set ${j+1}">`).join('')}<button data-a="check" data-i="${i}" data-j="${j}" aria-pressed="${s.done}" aria-label="Mark set ${j+1} done">✓</button></div>`).join('')}
+        <div class="row"><button class="grow" data-a="addSet" data-i="${i}">Add set</button><button class="grow" data-a="delSet" data-i="${i}">Remove last set</button></div></section>`}).join('');
+      h+=`<div class="row"><button class="go grow" data-a="finish">Finish workout</button><button data-a="saveT">Save template</button><button data-a="discard">Discard</button></div>`;
+    }
+  }else if(tab==='chat'){
+    h=`<div class="card"><h2>Ask ${esc(coach())}</h2><p class="mute">Ask a question, or say what to change, like “swap dips for something easier” or “make this 30 minutes”.</p>${(S.chat||[]).map(m=>`<p style="white-space:pre-wrap"><b>${esc(m.me?(S.user||'').trim()||'You':coach())}:</b> ${esc(m.text)}</p>`).join('')}${chatting?'<p class="mute">Thinking…</p>':''}
+    <label>Check my form: add a video or photos <small>(sent to the AI to look at)</small><input type="file" accept="image/*,video/*" multiple data-f="attach"></label>${prepping?'<p class="mute">Preparing your media…</p>':''}${pending.length?`<p class="mute">Attached: ${esc(pending.map(p=>p.name).join(', '))}</p>`:''}<div class="row"><button data-a="latest">Attach my latest workout photos</button></div>
+    <textarea rows="3" data-f="chatDraft" aria-label="Message to the AI" placeholder="Type your message">${esc(S.chatDraft)}</textarea>
+    <div class="row"><button class="go grow" data-a="send" ${chatting?'disabled':''}>Send</button>${S.undo?'<button data-a="undo">Undo last edit</button>':''}<button data-a="clear">Clear chat</button></div></div>`;
+  }else if(tab==='clock'){
+    h=`<div class="card"><h2>Stopwatch</h2><p class="clock" id="swOut"></p><div class="row"><button class="go grow" data-a="sw">${S.sw.from?'Stop':'Start'}</button><button data-a="swReset">Reset</button></div></div>
+    <div class="card"><h2>Timer</h2><p class="clock" id="cdOut"></p><div class="row">${['min','sec'].map(k=>`<label class="grow">${k==='min'?'Minutes':'Seconds'}<input type="number" inputmode="numeric" min="0" data-f="cd_${k}" value="${esc(S.cd[k])}"></label>`).join('')}</div><div class="row"><button class="go grow" data-a="cd">${S.cd.end?'Pause':S.cd.left?'Resume':'Start'}</button><button data-a="cdReset">Reset</button></div></div>`;
+  }else if(tab==='templates'){
+    h=S.templates.map((t,i)=>`<div class="card"><h2>${esc(t.name)}</h2><p class="mute">${t.ex.map(e=>esc(e.n)+' '+e.sets.length+'×'+esc(e.sets[0]?.t)+(e.hold?'s':'')).join(', ')}</p><div class="row"><button class="go grow" data-a="useT" data-i="${i}">Start</button><button data-a="delT" data-i="${i}">Delete</button></div></div>`).join('')||'<p>No templates yet. Load a workout, then tap “Save template”.</p>';
+  }else{
+    h=S.history.map((x,i)=>`<div class="card"><h2>${esc(x.name)}</h2><p>${new Date(x.date).toLocaleDateString()}<br>Time: ${fmt(x.secs)}<br>Volume: ${Math.round(conv(x.vol,x.unit,S.unit)).toLocaleString()} ${S.unit}</p>${x.ex.map(e=>`<p><b>${esc(e.n)}</b><br><small>${e.sets.map(s=>(s.w?conv(s.w,x.unit,S.unit)+' × ':'')+esc(s.r||'–')+(e.hold?'s':'')).join(', ')}</small></p>`).join('')}<div class="row">${(x.photos||[]).map((p,k)=>`<figure style="margin:0;width:calc(50% - 4px)"><img src="${p}" alt="Physique photo ${k+1}" style="width:100%;border-radius:8px"><button style="width:100%" data-a="delPhoto" data-i="${i}" data-k="${k}">Remove photo</button></figure>`).join('')}</div>
+    <label>Physique photos <small>(up to 6, saved only on this device)</small><input type="file" accept="image/*" multiple data-f="photo" data-i="${i}"></label>
+    <div class="row"><button data-a="delH" data-i="${i}">Delete</button></div></div>`).join('')||'<p>No finished workouts yet. Check off some sets, then tap “Finish workout”.</p>';
+  }
+  $('view').innerHTML=h;
+  clocks();
+}
+
+function clocks(){
+  const c=S.cd;
+  if(c.end&&Date.now()>=c.end){c.end=0;c.left=0;$('timer').classList.add('over');if(!rings.cd)beep();delete rings.cd;navigator.vibrate?.(300);say('Timer finished.');save();if(S.tab==='clock')return render()}
+  if(!$('swOut'))return;
+  const ms=S.sw.ms+(S.sw.from?Date.now()-S.sw.from:0);
+  $('swOut').textContent=fmt(Math.floor(ms/1000))+'.'+Math.floor(ms%1000/100);
+  $('cdOut').textContent=fmt(c.end?Math.ceil((c.end-Date.now())/1000):c.left||(+c.min||0)*60+(+c.sec||0));
+}
+let audio;
+const rings={};
+function cancelRing(slot){(rings[slot]||[]).forEach(o=>{try{o.stop()}catch(e){}});delete rings[slot]}
+function schedRing(slot,sec){cancelRing(slot);if(!audio||!(sec>0))return;const nodes=[];if(beep(sec,nodes))rings[slot]=nodes}
+let lock=null,locking=false;
+async function keepAwake(){
+  if(locking)return;locking=true;
+  const want=!!(S.active||S.t.end||S.cd.end||S.sw.from);
+  try{
+    if(want&&!lock&&document.visibilityState==='visible'&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}
+    else if(!want&&lock){await lock.release();lock=null}
+  }catch(e){lock=null}
+  locking=false;
+}
+function unlock(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}
+function beep(after=0,nodes=[]){
+  if(!audio)return false;
+  [0,.32].forEach(d=>[[1,.3,1.4],[2.76,.18,.9],[5.4,.09,.45],[8.93,.05,.25]].forEach(([mult,vol,len])=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+after+d;o.frequency.value=650*mult;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len);nodes.push(o)}));return true;
+}
+const left=()=>S.t.end?Math.max(0,Math.ceil((S.t.end-Date.now())/1000)):S.t.left;
+function setTimer(sec,run){$('timer').classList.remove('over');S.t={left:sec,end:run&&sec?Date.now()+sec*1000:0};cancelRing('rest');if(run&&sec)schedRing('rest',sec);tick();save();keepAwake()}
+function tick(){
+  if(S.t.end&&!left()){S.t={left:0,end:0};$('timer').classList.add('over');if(!rings.rest)beep();delete rings.rest;navigator.vibrate?.(300);save()}
+  $('clock').textContent=fmt(left());
+  $('pause').textContent=S.t.end?'Pause':'Resume';
+}
+
+let thinking=false;
+function apply(p){
+  p.ex.forEach(x=>{const pb=best(x.n);if(pb?.w)x.sets.forEach(s=>s.hint===''&&(s.hint=pb.w))});
+  start(p);
+}
+async function callGemini(prompt) {
+  const res = await fetch("/.netlify/functions/ask-ai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt })
+  });
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  // Strip markdown code fences if Gemini wraps the JSON in ```json ... ```
+  const clean = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  return JSON.parse(clean);
+}
+
+async function buildAI(){
+  if(thinking)return;
+  thinking=true;say('');render();
+  const before=JSON.stringify(S.active),unit=S.unit;
+  try{
+    const history=S.history.slice(0,5).map(h=>({unit:h.unit,ex:h.ex}));
+    const out=await callGemini(intro()+prefsText()+`You are a fitness coach. Turn the request into one workout. Keep every exercise, set, rep, weight and rest the person wrote. Fill in anything missing with sensible values. If they only describe a goal, choose the exercises. Match the person’s stated level and equipment, and be conservative with advanced skills. Weights are in ${unit}; use null unless the person wrote a weight or their history supports one. Default rest preference: ${S.rest} seconds, longer for heavy or skill work. Also estimate the total workout time in minutes, including sets, rest, setup and a short warm-up. Reply with only JSON: {"name":string,"minutes":number,"ex":[{"n":string,"sets":number,"reps":string,"hold":boolean (true if reps means seconds),"weight":number|null,"rest":number (seconds),"tip":string (under 12 words)}]}
+Recent history: ${JSON.stringify(history)}
+Request: ${S.draft.trim()||'Plan one workout that fits my preferences.'}`);
+    const ex=(out.ex||[]).filter(x=>x&&x.n).map(x=>({n:String(x.n),hold:!!x.hold,rest:Math.max(0,parseInt(x.rest)||S.rest),tip:String(x.tip||''),sets:Array.from({length:Math.min(20,Math.max(1,parseInt(x.sets)||3))},()=>newSet(String(x.reps??''),conv(+x.weight>0?+x.weight:'',unit,S.unit)))}));
+    if(!ex.length)throw{code:'empty'};
+    if(JSON.stringify(S.active)!==before&&busy())say('Your workout changed while the AI was working, so it was kept. Tap “Build with AI” again to replace it.');
+    else{apply({est:Math.max(0,Math.round(+out.minutes)||0),name:String(out.name||'Workout'),ex,start:0,unit:S.unit});say('Built by AI. Check the sets, reps and rest before you start.')}
+  }catch(err){
+    say(err?.code==='rate_limited'?'The AI is at its limit. Try again later, or tap “Load as typed”.':'The AI couldn’t build this here. Tap “Load as typed” instead.');
+  }
+  thinking=false;save();render();
+}
+
+let chatting=false;
+function merge(out,unit){
+  const old=S.active?.ex||[],used=new Set();
+  const ex=out.ex.filter(x=>x&&x.n).map(x=>{
+    const prev=old.find(o=>!used.has(o)&&key(o.n)===key(String(x.n)));
+    if(prev)used.add(prev);
+    const w=conv(+x.weight>0?+x.weight:'',unit,S.unit),t=String(x.reps??'');
+    const count=Math.min(20,Math.max(1,parseInt(x.sets)||3,prev?prev.sets.reduce((n,s,k)=>s.done?k+1:n,0):0));
+    const sets=Array.from({length:count},(_,k)=>{
+      const s=prev?.sets[k];
+      if(!s)return newSet(t,w);
+      if(s.done)return s;
+      return w!==''&&w!==s.hint?{...s,t,w:'',hint:w}:{...s,t};
+    });
+    return{n:String(x.n),hold:!!x.hold,rest:Math.max(0,parseInt(x.rest)||S.rest),tip:String(x.tip||''),sets};
+  });
+  old.filter(o=>!used.has(o)).forEach(o=>{const sets=o.sets.filter(s=>s.done);if(sets.length)ex.push({...o,sets})});
+  return{name:String(out.name||S.active?.name||'Workout'),est:Math.max(0,Math.round(+out.minutes)||0),ex,start:S.active?.start||0,unit:S.unit};
+}
+async function ask(){
+  let q=(S.chatDraft||'').trim();
+  if(!q&&pending.length)q='Is my form correct? Please check it.';
+  if(!q||chatting||prepping)return;
+  chatting=true;say('');
+  const imgs=pending.flatMap(p=>p.blobs),label=pending.length?` [attached: ${pending.map(p=>p.name).join(', ')}]`:'';
+  pending=[];
+  S.chat=[...(S.chat||[]),{me:true,text:q+label}].slice(-12);S.chatDraft='';save();render();
+  const before=JSON.stringify(S.active),unit=S.unit;
+  try{
+    if(imgs.length){S.chat.push({text:'Photo and video checks aren’t available on the free web version yet.'});chatting=false;save();render();return}
+    const out=await callGemini(intro()+prefsText()+`You are a fitness coach inside a workout app. Fit your advice to the person’s goal, level and equipment; do not assume any particular training style. Answer the last message briefly in plain text. If the person asks to create or change the routine, also return the FULL updated workout; otherwise workout is null. Change only what they ask. Weights are in ${unit}; use null to leave a weight as it is, and do not invent weights. reps is a string; hold true means reps are seconds. For pain or injury, do not diagnose; advise stopping the painful movement and seeing a professional. Reply with only JSON: {"reply":string,"workout":null|{"name":string,"minutes":number (estimated total),"ex":[{"n":string,"sets":number,"reps":string,"hold":boolean,"weight":number|null,"rest":number (seconds),"tip":string}]}}
+Current workout: ${before}
+Chat so far: ${JSON.stringify(S.chat)}`);
+    let text=String(out.reply||'Done.');
+    if(out.workout?.ex?.length){
+      if(JSON.stringify(S.active)!==before)text+='\n(Your workout changed while I was thinking, so I did not apply the edit. Ask again.)';
+      else{
+        S.active=merge(out.workout,unit);
+        S.undo={before,after:JSON.stringify(S.active)};
+        text+='\n(Workout updated. Open the Workout tab to see it.)';
+      }
+    }
+    S.chat.push({text});
+  }catch(err){
+    S.chat.push({text:err?.code==='rate_limited'?'I’m at my limit right now. Try again later.':'I couldn’t answer just now. Try sending that again.'});
+    S.chatDraft=S.chatDraft||q;
+  }
+  chatting=false;save();render();
+}
+
+const STEPS=[
+  ['Meet your coach','Tell your AI coach your name, and give your coach a name. You can change these later under How to use.'],
+  ['Your workout preferences','Answer a few quick questions so your coach can fit workouts to you. Every answer is optional, and you can change them later under How to use.'],
+  ['Add your workout','On the Workout tab, type a routine or a goal in Quick add. Tap “Build with AI” to fill in sets, reps, rest and a time estimate, or “Load as typed” to skip the AI.'],
+  ['Track your sets','Enter your weight and reps, then tap ✓. That starts your rest timer. You can edit exercises, targets, rest and notes on each card.'],
+  ['Rest timer','The bar at the bottom stays on screen. Pick a preset, add or take away 15 seconds, pause or reset. A boxing bell rings when rest is over, so keep your sound up.'],
+  ['AI chat','Ask a training question, or ask for a change such as “make this 30 minutes”. Check the edits before you train.'],
+  ['Stopwatch and timer','Use this tab to time holds or run a separate countdown.'],
+  ['Save your work','Tap “Finish workout” to add it to History, or “Save template” to use it again. Add physique photos to a finished workout in History. Your data is saved in this browser on this device.']
+];
+let step=0;
+const PREFS=[['goal','Main goal',['Build muscle','Get stronger','Lose fat','General fitness','Calisthenics skills','Sport performance']],['level','Experience',['Beginner','Intermediate','Advanced']],['equip','Equipment',['Full gym','Dumbbells at home','Bodyweight only','Bands and a pull-up bar']],['days','Days per week',['2 days','3 days','4 days','5 days','6 days']],['mins','Time per workout',['30 minutes','45 minutes','60 minutes','90 minutes']],['rest','Usual rest between sets',['30 seconds','60 seconds','90 seconds','120 seconds','180 seconds']]];
+function tour(n){
+  step=n;const open=n>=0&&n<STEPS.length;
+  $('tour').hidden=!open;
+  if(!open){S.seen=true;S.named=true;S.asked=true;S.prefs=S.prefs||{};save();render();return}
+  $('names').hidden=n!==0;$('userName').value=S.user||'';$('coachName').value=S.coach||'';
+  $('prefs').hidden=n!==1;
+  if(n===1)$('prefs').innerHTML=PREFS.map(([k,l,o])=>`<label>${l}<select data-f="p_${k}"><option value="">No preference</option>${o.map(x=>`<option ${S.prefs?.[k]===x?'selected':''}>${x}</option>`).join('')}</select></label>`).join('');
+  $('tourCount').textContent=`Step ${n+1} of ${STEPS.length}`;
+  $('tourTitle').textContent=STEPS[n][0];$('tourText').textContent=STEPS[n][1];
+  $('tourBack').hidden=!n;
+  $('tourNext').textContent=n===STEPS.length-1?'Start training':'Next';
+  $('tourNext').focus();
+}
+const coach=()=>(S.coach||'').trim()||'Coach';
+const prefsText=()=>{const p=S.prefs||{},b=[['goal','goal'],['level','experience level'],['equip','equipment'],['days','days per week'],['mins','time per workout']].filter(([k])=>p[k]).map(([k,l])=>`${l}: ${p[k]}`);return b.length?`Their training preferences — ${b.join('; ')}. `:''};
+const intro=()=>`Your name is ${JSON.stringify(coach())} and you are this person’s coach. Their name is ${JSON.stringify((S.user||'').trim()||'not given')}; use it naturally when talking to them. `;
+let armed='';
+function sure(k){if(armed===k){armed='';say('');return true}armed=k;say('Tap the same button again to confirm.');return false}
+const start=w=>{S.active=w;S.tab='log'};
+const busy=()=>S.active?.ex.some(e=>e.sets.some(s=>s.done));
+
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;
+  unlock();
+  if(b.dataset.a==='help')return tour(0);
+  if(b.dataset.a==='tourNext')return tour(step+1);
+  if(b.dataset.a==='tourBack')return tour(step-1);
+  if(b.dataset.a==='tourClose')return tour(-1);
+  const{a,v}=b.dataset,i=+b.dataset.i,j=+b.dataset.j,w=S.active,e=w?.ex[i];
+  if(!/^(del|discard|load|useT|ai)/.test(a)){armed='';say('')}
+  if(a==='adj')return setTimer(Math.max(0,left()+ +v),!!S.t.end);
+  if(a==='pause')return setTimer(left()||S.rest,!S.t.end);
+  if(a==='reset')return setTimer(S.rest,false);
+  if(a==='preset'){S.rest=+v;return setTimer(+v,true)}
+  if(a==='tab')S.tab=v;
+  if(a==='unit'){
+    const to=S.unit==='lbs'?'kg':'lbs';
+    w?.ex.forEach(x=>x.sets.forEach(s=>{s.w=conv(s.w,S.unit,to);s.hint=conv(s.hint,S.unit,to)}));
+    S.unit=to;if(w)w.unit=to;
+  }
+  if(a==='load'){
+    const p=parse(S.draft);
+    if(!p.ex.length)return say('Type at least one exercise, like “Dips 3x10”.');
+    if(busy()&&!sure('load'))return;
+    apply(p);
+  }
+  if(a==='xmas')S.xmas=S.xmas===false;
+  if(a==='sw'){const s=S.sw;if(s.from){s.ms+=Date.now()-s.from;s.from=0}else s.from=Date.now()}
+  if(a==='swReset')S.sw={ms:0,from:0};
+  if(a==='cd'){
+    const c=S.cd;$('timer').classList.remove('over');
+    if(c.end){c.left=Math.max(1,Math.ceil((c.end-Date.now())/1000));c.end=0;cancelRing('cd')}
+    else{const n=c.left||Math.round((+c.min||0)*60+(+c.sec||0));if(n>0){c.end=Date.now()+n*1000;c.left=n;schedRing('cd',n)}}
+  }
+  if(a==='cdReset'){cancelRing('cd');S.cd.end=0;S.cd.left=0;$('timer').classList.remove('over')}
+  if(a==='latest'){
+    const h=S.history.find(x=>x.photos?.length);
+    if(!h)say('No saved workout photos yet.');
+    else{pending.push({name:'photos from '+new Date(h.date).toLocaleDateString(),blobs:h.photos.map(dataBlob)});say('Attached. Add a question or just tap Send.')}
+  }
+  if(a==='send')return ask();
+  if(a==='clear'){if(!sure('clear'))return;S.chat=[]}
+  if(a==='undo'){
+    if(JSON.stringify(S.active)===S.undo.after){S.active=JSON.parse(S.undo.before);say('Edit undone.')}else say('The workout has changed since that edit, so it can’t be undone.');
+    S.undo=null;
+  }
+  if(a==='ai'){if(!S.draft.trim()&&!S.prefs?.goal)return say('Type a routine or describe the workout you want.');if(busy()&&!sure('ai'))return;return buildAI()}
+  if(a==='addEx'){S.active=w||{name:'Workout',ex:[],start:0,unit:S.unit};S.active.ex.push({n:'',hold:false,sets:[newSet(),newSet(),newSet()]})}
+  if(a==='delEx'){if(!sure(a+i))return;w.ex.splice(i,1)}
+  if(a==='addSet')e.sets.push(newSet(e.sets.at(-1)?.t,e.sets.at(-1)?.w||e.sets.at(-1)?.hint));
+  if(a==='delSet'&&e.sets.length>1){if(e.sets.at(-1).done&&!sure(a+i))return;e.sets.pop()}
+  if(a==='hold')e.hold=!e.hold;
+  if(a==='check'){
+    const s=e.sets[j];s.done=!s.done;
+    if(s.done){
+      if(s.w==='')s.w=s.hint;
+      if(s.r===''&&/^\d+/.test(s.t))s.r=parseInt(s.t);
+      w.start=w.start||Date.now();setTimer(e.rest||S.rest,true);
+    }
+  }
+  if(a==='saveT'){
+    if(!w.ex.length)return say('Add an exercise first.');
+    const t={name:w.name,est:w.est,unit:S.unit,ex:w.ex.map(x=>({n:x.n,hold:x.hold,rest:x.rest,tip:x.tip,sets:x.sets.map(s=>newSet(s.t,s.w||s.hint))}))};
+    const at=S.templates.findIndex(x=>key(x.name)===key(t.name));
+    at<0?S.templates.push(t):S.templates[at]=t;say('Template saved.');
+  }
+  if(a==='useT'){
+    if(busy()&&!sure(a+i))return;
+    const t=JSON.parse(JSON.stringify(S.templates[i]));
+    t.ex.forEach(x=>x.sets.forEach(s=>s.hint=conv(s.hint,t.unit,S.unit)));
+    start({...t,unit:S.unit,start:0});
+  }
+  if(a==='delT'){if(!sure(a+i))return;S.templates.splice(i,1)}
+  if(a==='delPhoto'){if(!sure(a+i+b.dataset.k))return;S.history[i].photos.splice(+b.dataset.k,1)}
+  if(a==='delH'){if(!sure(a+i))return;S.history.splice(i,1)}
+  if(a==='discard'){if(!sure(a))return;S.active=null}
+  if(a==='finish'){
+    const ex=w.ex.map(x=>({n:x.n||'Exercise',hold:x.hold,sets:x.sets.filter(s=>s.done).map(s=>({w:s.w,r:s.r}))})).filter(x=>x.sets.length);
+    if(!ex.length)return say('Check off at least one set before finishing.');
+    const vol=ex.reduce((t,x)=>t+(x.hold?0:x.sets.reduce((n,s)=>n+(+s.w||0)*(+s.r||0),0)),0);
+    S.history.unshift({name:w.name,date:Date.now(),secs:Math.round((Date.now()-w.start)/1000),vol,unit:S.unit,ex});
+    S.active=null;S.tab='history';setTimer(S.rest,false);say('Workout saved. Add physique photos below if you’d like.');
+  }
+  save();render();
+});
+document.addEventListener('input',ev=>{
+  const el=ev.target,{f,i,j}=el.dataset,w=S.active,e=w?.ex[i];
+  if(!f)return;
+  if(f==='photo'||f==='attach')return;
+  if(f==='user'||f==='coach'){S[f]=el.value;return save()}
+  if(f.startsWith('p_')){
+    const k=f.slice(2);S.prefs=S.prefs||{};S.prefs[k]=el.value;
+    if(k==='rest'&&parseInt(el.value)){S.rest=parseInt(el.value);if(!S.t.end)return setTimer(S.rest,false)}
+    return save();
+  }
+  if(f.startsWith('cd_')){S.cd[f.slice(3)]=el.value;if(!S.cd.end){S.cd.left=0;clocks()}}
+  else if(f==='chatDraft')S.chatDraft=el.value;
+  else if(f==='draft')S.draft=el.value;
+  else if(f==='wname')w.name=el.value;
+  else if(f==='n')e.n=el.value;
+  else if(f==='note')S.notes[key(e.n)]=el.value;
+  else if(f==='rest')e.rest=el.value===''?'':+el.value;
+  else if(f==='target'){e.sets.forEach((s,k)=>{s.t=el.value;const r=document.querySelector(`[data-f="r"][data-i="${i}"][data-j="${k}"]`);r.placeholder=el.value})}
+  else e.sets[j][f]=el.value===''?'':+el.value;
+  save();
+});
+$('presets').innerHTML=[30,60,90,120,180].map(s=>`<button data-a="preset" data-v="${s}">${s<120?s+'s':s/60+'m'}</button>`).join('');
+let pending=[],prepping=false;
+const IMGNOTE='Images are attached. A video arrives as 6 frames sampled evenly across the clip, so you can judge position and form but not exact speed. If they show someone exercising, give form feedback: what looks good, what to fix with one cue for each fix, and say when the angle or lighting limits what you can tell. If they show a physique, give neutral, training-focused observations only, with no body-fat numbers or medical claims. Never diagnose injuries. ';
+const dataBlob=u=>{const a=atob(u.split(',')[1]),n=new Uint8Array(a.length);for(let i=0;i<a.length;i++)n[i]=a.charCodeAt(i);return new Blob([n],{type:'image/jpeg'})};
+const toBlob=(src,w,h)=>new Promise(r=>{const c=document.createElement('canvas'),k=Math.min(1,720/Math.max(w,h));c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.7)});
+async function frames(file){
+  const url=URL.createObjectURL(file),v=document.createElement('video');
+  v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+  const once=ev=>new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error('timeout')),10000);v.addEventListener(ev,()=>{clearTimeout(t);ok()},{once:true});v.addEventListener('error',()=>{clearTimeout(t);no(new Error('video'))},{once:true})});
+  try{
+    await once('loadeddata');
+    const d=isFinite(v.duration)&&v.duration>0?v.duration:1,out=[];
+    for(let k=0;k<6;k++){const p=once('seeked');v.currentTime=Math.min(Math.max(d-.05,0),d*(k+.5)/6);await p;out.push(await toBlob(v,v.videoWidth,v.videoHeight))}
+    return out;
+  }finally{URL.revokeObjectURL(url)}
+}
+document.addEventListener('change',async ev=>{
+  const el=ev.target;if(el.dataset.f!=='attach')return;
+  const files=[...el.files];el.value='';
+  if(!files.length)return;
+  prepping=true;say('Preparing your media…');render();
+  let problem='';
+  for(const f of files){
+    if(pending.reduce((n,p)=>n+p.blobs.length,0)>=10){problem='Up to 10 images or video frames per message.';break}
+    try{
+      if(f.type.startsWith('video/'))pending.push({name:f.name,blobs:await frames(f)});
+      else{const b=await createImageBitmap(f);pending.push({name:f.name,blobs:[await toBlob(b,b.width,b.height)]})}
+    }catch(e){problem='Couldn’t read '+f.name+' here. Try a shorter or smaller video, or a photo.'}
+  }
+  prepping=false;say(problem||'Attached. Add a question or just tap Send.');render();
+});
+document.addEventListener('change',async ev=>{
+  const el=ev.target;if(el.dataset.f!=='photo')return;
+  const h=S.history[+el.dataset.i],files=[...el.files];
+  if(!h||!files.length)return;
+  h.photos=h.photos||[];
+  let added=0,problem='';
+  for(const f of files){
+    if(h.photos.length>=6){problem='Six photos is the limit per workout.';break}
+    try{
+      const bmp=await createImageBitmap(f),r=Math.min(1,720/Math.max(bmp.width,bmp.height));
+      const c=document.createElement('canvas');c.width=Math.round(bmp.width*r);c.height=Math.round(bmp.height*r);
+      c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+      h.photos.push(c.toDataURL('image/jpeg',.7));
+      try{localStorage.setItem(KEY,JSON.stringify(S));added++}catch(e){h.photos.pop();problem='This device is out of storage for photos. Remove some old ones first.';break}
+    }catch(e){problem='One of those files couldn’t be read as a photo.'}
+  }
+  say(problem||`Added ${added} photo${added===1?'':'s'}.`);render();
+});
+const lights=document.querySelector('.lights');lights.innerHTML='<i></i>'.repeat(18);
+const cv=$('snow'),cx=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let fl=[];
+function size(){cv.width=innerWidth;cv.height=innerHeight;fl=Array.from({length:Math.round(innerWidth/18)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:1+Math.random()*2.2,s:.4+Math.random()*.9,d:Math.random()*6}))}
+function snow(){
+  if(document.body.classList.contains('xmas')){
+    cx.clearRect(0,0,cv.width,cv.height);cx.fillStyle='rgba(255,255,255,.7)';
+    for(const f of fl){f.y+=f.s;f.d+=.02;f.x+=Math.sin(f.d)*.4;if(f.y>cv.height){f.y=-4;f.x=Math.random()*cv.width}cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill()}
+  }
+  if(!calm)requestAnimationFrame(snow);
+}
+size();addEventListener('resize',size);
+document.addEventListener('visibilitychange',()=>{keepAwake();tick();clocks()});
+render();tick();calm?setTimeout(snow,50):snow();if(!S.seen||!S.named||!S.asked)tour(S.named?1:0);setInterval(()=>{tick();clocks()},100);
+</script>
+</body>
+</html>
